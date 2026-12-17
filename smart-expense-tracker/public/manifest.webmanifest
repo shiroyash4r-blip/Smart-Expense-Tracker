@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Smart Expense Tracker",
+  "short_name": "SmartExpense",
+  "lang": "th-TH",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#f4f7f8",
+  "theme_color": "#071b2d",
+  "description": "จัดการรายรับรายจ่ายและอ่านสลิปธนาคาร",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    {"src":"/pwa-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}
+  ]
+}
