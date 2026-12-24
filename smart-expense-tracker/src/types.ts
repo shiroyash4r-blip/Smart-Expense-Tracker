@@ -1,72 +1,17 @@
-import { createWorker } from 'tesseract.js'
-import type { SlipExtraction } from '../types'
-
-function parseSlipExtraction(rawText: string): SlipExtraction {
-  const text = rawText.replace(/\r/g, '').trim()
-
-  const amounts = [...text.matchAll(/(\d{1,3}(?:,\d{3})*\.\d{2})/g)]
-    .map((m) => Number(m[1].replace(/,/g, '')))
-    .filter((n) => Number.isFinite(n) && n > 0 && n < 1_000_000)
-  const amount = amounts.length ? amounts[0] : null
-
-  let bank: string | null = null
-  if (/กสิกร|kbank|k\+/i.test(text)) bank = 'KBank'
-  else if (/ไทยพาณิชย์|scb|easy/i.test(text)) bank = 'SCB'
-  else if (/กรุงไทย|krungthai|ktb/i.test(text)) bank = 'Krungthai'
-  else if (/กรุงเทพ|bbl|bangkok bank/i.test(text)) bank = 'BBL'
-  else if (/กรุงศรี|krungsri|kma/i.test(text)) bank = 'Krungsri'
-  else if (/ทีทีบี|ttb|tmbbank/i.test(text)) bank = 'ttb'
-  else if (/promptpay|พร้อมเพย์/i.test(text)) bank = 'PromptPay'
-
-  const dateMatch =
-    text.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/) ||
-    text.match(
-      /(\d{1,2}\s?(?:ม\.ค\.|ก\.พ\.|มี\.ค\.|เม\.ย\.|พ\.ค\.|มิ\.ย\.|ก\.ค\.|ส\.ค\.|ก\.ย\.|ต\.ค\.|พ\.ย\.|ธ\.ค\.)\s?\d{2,4})/
-    )
-  const timeMatch = text.match(/(\d{1,2}:\d{2}(?::\d{2})?)/)
-
-  const refMatch = text.match(
-    /(?:รหัสอ้างอิง|เลขที่รายการ|ref|reference)[:\s]*([A-Za-z0-9-]{8,})/i
-  )
-
-  const warnings: string[] = []
-  if (amount === null) warnings.push('ไม่พบยอดเงิน กรุณาตรวจสอบด้วยตนเอง')
-  if (!bank) warnings.push('ไม่ระบุธนาคาร')
-
-  const isBankSlip = Boolean(bank || amount !== null || refMatch)
-
-  return {
-    is_bank_slip: isBankSlip,
-    bank,
-    transaction_date: dateMatch ? dateMatch[1] : null,
-    transaction_time: timeMatch ? timeMatch[1] : null,
-    amount,
-    sender_name: null,
-    receiver_name: null,
-    sender_bank: bank,
-    receiver_bank: null,
-    reference_no: refMatch ? refMatch[1] : null,
-    suggested_type: 'expense',
-    confidence: amount !== null && bank ? 0.75 : 0.4,
-    warnings,
-  }
+export type TxType = 'income' | 'expense' | 'transfer'
+export interface Account { id: string; name: string; bank_name: string | null; account_last4: string | null; balance: number; }
+export interface Category { id: string; name: string; kind: TxType | 'both'; color: string; icon: string; }
+export interface Transaction {
+  id: string; user_id?: string; account_id: string | null; category_id: string | null;
+  type: TxType; amount: number; description: string; transaction_date: string;
+  transaction_time?: string | null; sender_name?: string | null; receiver_name?: string | null;
+  sender_bank?: string | null; receiver_bank?: string | null; reference_no?: string | null;
+  slip_path?: string | null; image_hash?: string | null; created_at?: string;
 }
-
-export async function readSlip(file: File, onProgress?: (n: number) => void) {
-  const worker = await createWorker('tha+eng', 1, {
-    logger: (m) => {
-      if (m.status === 'recognizing text') {
-        onProgress?.(Math.round(m.progress * 100))
-      }
-    },
-  })
-
-  try {
-    const result = await worker.recognize(file)
-    const text = result.data.text
-    const extraction = parseSlipExtraction(text)
-    return { text, extraction }
-  } finally {
-    await worker.terminate()
-  }
+export interface SlipExtraction {
+  is_bank_slip: boolean; bank: string | null; transaction_date: string | null;
+  transaction_time: string | null; amount: number | null; sender_name: string | null;
+  receiver_name: string | null; sender_bank: string | null; receiver_bank: string | null;
+  reference_no: string | null; suggested_type: TxType | null; confidence: number;
+  warnings: string[];
 }
