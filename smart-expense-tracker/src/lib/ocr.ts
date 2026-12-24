@@ -4,14 +4,12 @@ import type { SlipExtraction } from '../types'
 function parseSlipExtraction(rawText: string): SlipExtraction {
   const text = rawText.replace(/\r/g, '').trim()
 
-  // ยอดเงิน (รองรับทศนิยม 2 ตำแหน่ง)
   const amounts = [...text.matchAll(/(\d{1,3}(?:,\d{3})*\.\d{2})/g)]
     .map((m) => Number(m[1].replace(/,/g, '')))
     .filter((n) => Number.isFinite(n) && n > 0 && n < 1_000_000)
-  const amount = amounts[0] ?? 0
+  const amount = amounts.length ? amounts[0] : null
 
-  // ธนาคาร / ช่องทาง
-  let bank = 'ไม่ระบุ'
+  let bank: string | null = null
   if (/กสิกร|kbank|k\+/i.test(text)) bank = 'KBank'
   else if (/ไทยพาณิชย์|scb|easy/i.test(text)) bank = 'SCB'
   else if (/กรุงไทย|krungthai|ktb/i.test(text)) bank = 'Krungthai'
@@ -20,7 +18,6 @@ function parseSlipExtraction(rawText: string): SlipExtraction {
   else if (/ทีทีบี|ttb|tmbbank/i.test(text)) bank = 'ttb'
   else if (/promptpay|พร้อมเพย์/i.test(text)) bank = 'PromptPay'
 
-  // วันที่และเวลา (แบบหยาบ)
   const dateMatch =
     text.match(/(\d{1,2}\/\d{1,2}\/\d{2,4})/) ||
     text.match(
@@ -28,31 +25,31 @@ function parseSlipExtraction(rawText: string): SlipExtraction {
     )
   const timeMatch = text.match(/(\d{1,2}:\d{2}(?::\d{2})?)/)
 
-  // เลขอ้างอิง
   const refMatch = text.match(
     /(?:รหัสอ้างอิง|เลขที่รายการ|ref|reference)[:\s]*([A-Za-z0-9-]{8,})/i
   )
 
-  // หมวดหมู่เบื้องต้น
-  let category = 'อื่นๆ'
-  if (/สุกี้|ก๋วยเตี๋ยว|ข้าว|กาแฟ|coffee|line man|grabfood|อาหาร/i.test(text)) {
-    category = 'อาหาร'
-  } else if (/grab|bolt|น้ำมัน|ทางด่วน|mrt|bts|รถไฟฟ้า/i.test(text)) {
-    category = 'เดินทาง'
-  } else if (/ไฟฟ้า|ประปา|เน็ต|ais|true|dtac/i.test(text)) {
-    category = 'บิล/สาธารณูปโภค'
-  }
+  const warnings: string[] = []
+  if (amount === null) warnings.push('ไม่พบยอดเงิน กรุณาตรวจสอบด้วยตนเอง')
+  if (!bank) warnings.push('ไม่ระบุธนาคาร')
+
+  const isBankSlip = Boolean(bank || amount !== null || refMatch)
 
   return {
-    amount,
+    is_bank_slip: isBankSlip,
     bank,
-    date: dateMatch?.[1] ?? '',
-    time: timeMatch?.[1] ?? '',
-    refNo: refMatch?.[1] ?? '',
-    category,
-    type: 'expense',
-    needsReview: amount === 0,
-  } as SlipExtraction
+    transaction_date: dateMatch ? dateMatch[1] : null,
+    transaction_time: timeMatch ? timeMatch[1] : null,
+    amount,
+    sender_name: null,
+    receiver_name: null,
+    sender_bank: bank,
+    receiver_bank: null,
+    reference_no: refMatch ? refMatch[1] : null,
+    suggested_type: 'expense',
+    confidence: amount !== null && bank ? 0.75 : 0.4,
+    warnings,
+  }
 }
 
 export async function readSlip(file: File, onProgress?: (n: number) => void) {
